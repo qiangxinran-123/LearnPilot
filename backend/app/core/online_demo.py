@@ -6,6 +6,7 @@ import hmac
 import re
 import secrets
 import shutil
+import sqlite3
 import tempfile
 import time
 from collections.abc import Iterator
@@ -21,9 +22,26 @@ from starlette.concurrency import run_in_threadpool
 
 from backend.app.ai.errors import AIServiceError
 from backend.app.core.settings import Settings, get_base_settings, request_settings
-from scripts.init_demo import FIXTURE, validate
+from scripts.init_demo import EXPECTED_REVISION, FIXTURE, digest, validate
 
 COOKIE_NAME = "learnpilot_demo_session"
+PROGRESS = FIXTURE / "online_progress.sqlite3"
+PROGRESS_SHA256 = "ca491506f71329e46a9d719de60fd394270283732810408d271995d5e0d51693"
+
+
+def _validate_progress() -> None:
+    if digest(PROGRESS) != PROGRESS_SHA256:
+        raise ValueError("Invalid online progress snapshot.")
+    with sqlite3.connect(f"file:{PROGRESS.as_posix()}?mode=ro", uri=True) as db:
+        if (
+            db.execute("PRAGMA integrity_check").fetchone() != ("ok",)
+            or db.execute("PRAGMA foreign_key_check").fetchone()
+        ):
+            raise ValueError("Invalid online progress database.")
+        if db.execute("SELECT version_num FROM alembic_version").fetchone() != (EXPECTED_REVISION,):
+            raise ValueError("Incompatible online progress database.")
+        if db.execute("SELECT count(*) FROM tutor_messages").fetchone() != (0,):
+            raise ValueError("Unexpected tutor messages in online progress database.")
 
 
 def _root(settings: Settings) -> Path:
@@ -40,6 +58,7 @@ def _root(settings: Settings) -> Path:
 def validate_online_configuration(settings: Settings) -> None:
     _root(settings)
     validate(FIXTURE)
+    _validate_progress()
     with _connect(settings):
         pass
 
@@ -146,12 +165,14 @@ def _new_session(settings: Settings, existing_token: str | None = None) -> tuple
         if destination.exists():
             raise RuntimeError("DEMO_SESSION_UNAVAILABLE")
         validate(FIXTURE)
+        _validate_progress()
         staging = Path(tempfile.mkdtemp(prefix=".new-", dir=root / "sessions"))
         try:
-            shutil.copy2(FIXTURE / "demo.sqlite3", staging / "demo.sqlite3")
+            shutil.copy2(PROGRESS, staging / "demo.sqlite3")
             shutil.copytree(FIXTURE / "uploads", staging / "uploads")
             shutil.copy2(FIXTURE / "manifest.json", staging / "manifest.json")
-            validate(staging)
+            if digest(staging / "demo.sqlite3") != PROGRESS_SHA256:
+                raise ValueError("Invalid online progress copy.")
             staging.rename(destination)
             if registered is None:
                 db.execute("INSERT INTO sessions VALUES (?, ?)", (session_id, int(time.time())))

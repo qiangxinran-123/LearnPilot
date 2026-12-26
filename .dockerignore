@@ -19,4 +19,5 @@ docs/quality
 *.sqlite
 *.sqlite3
 !demo_data/demo.sqlite3
+!demo_data/online_progress.sqlite3
 *.db

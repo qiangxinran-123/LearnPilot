@@ -77,6 +77,12 @@ onMounted(async () => {
     />
 
     <template v-else>
+      <aside v-if="selectedCourse?.description?.startsWith('演示样例 ·')" class="demo-progress">
+        <strong>预置学习记录</strong>
+        <span>示例学员已完成一次诊断和三次学习。你可以查看结果，也可以从这里继续学习。</span>
+        <RouterLink to="/diagnose/assessments/4/result">查看诊断报告</RouterLink>
+        <RouterLink to="/progress?courseId=1">查看学习进展</RouterLink>
+      </aside>
       <section class="recommendation-section" aria-labelledby="dashboard-recommendation-title">
         <header class="recommendation-section__header">
           <div>
@@ -181,6 +187,24 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.demo-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 24px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: #eef5ff;
+  color: #234269;
+  line-height: 1.6;
+}
+.demo-progress a {
+  color: #1755a2;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .recommendation-section {
   margin-bottom: 24px;
 }

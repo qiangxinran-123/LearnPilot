@@ -160,6 +160,15 @@ def test_judges_have_independent_courses_and_learning_state(online_server):
     for user in (a, b):
         status, result = request(user, online_server, "GET", "/api/courses")
         assert status == 200 and result["count"] == 1
+        status, report = request(user, online_server, "GET", "/api/diagnostics/assessments/4/result")
+        assert status == 200 and report["correct_questions"] == 5 and report["total_questions"] == 8
+        status, overview = request(user, online_server, "GET", "/api/courses/1/progress/overview")
+        assert status == 200 and float(overview["overall_mastery"]) == 82.76
+        assert (overview["evaluated_node_count"], overview["evaluable_node_count"]) == (1, 14)
+        status, history = request(user, online_server, "GET", "/api/courses/1/progress/history")
+        assert status == 200 and len(history["events"]) == 4
+        status, plan = request(user, online_server, "GET", "/api/courses/1/learning-plan")
+        assert status == 200 and plan["plan"]["target_node_id"] == 4 and len(plan["plan"]["tasks"]) == 2
     status, course = request(a, online_server, "POST", "/api/courses", {"name": "private test course"})
     assert status == 201
     assert request(b, online_server, "GET", f"/api/courses/{course['id']}")[0] == 404
